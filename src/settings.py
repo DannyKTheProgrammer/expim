@@ -20,5 +20,6 @@ MAX_EXPENSE = config["limits"]["max_expense"]
 
 # Единицы и типы действующего контракта API
 DAY_MS = 86_400_000
+KOPECKS_PER_RUBLE = 100
 Market = Literal["Ozon", "WB"]
 MarketFilter = Literal["all", "Ozon", "WB"]

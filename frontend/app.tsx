@@ -1,78 +1,158 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { settings } from "./settings";
+import { date, percent, rub } from "./format";
 const { colors, markets } = settings;
-const rub = (v: number) =>
-  (v / settings.kopecksPerRuble).toLocaleString(settings.locale, { maximumFractionDigits: 2 }) + " ₽";
-const day = (v: number) => new Date(v).toISOString().slice(0, 10);
-const date = (v: number) => day(v).split("-").reverse().join(".");
-const feeNames = {
+const feeNames: Record<string, string> = {
   commission: "Комиссия",
   logistics: "Логистика",
   advertising: "Реклама",
 };
 const keys = Object.keys(feeNames);
-const margin = (p: number, r: number) =>
-  r
-    ? ((100 * p) / r).toLocaleString(settings.locale, { maximumFractionDigits: 2 }) +
-      " %"
-    : "—";
-type Lot = {
-  id: number;
-  product_id: number;
-  qty: number;
-  price: number;
-  at: number;
-  remaining: number;
-};
-type Sale = Lot & {
+const moneyInput = {
+  type: "text",
+  inputMode: "decimal",
+  pattern: "[0-9]{1,20}([.,][0-9]{1,2})?",
+  title: "Сумма в рублях, например 1234,56",
+} as const;
+type Line = { id: number; qty: number; price: number; at: number };
+type Lot = Line & { product_name: string; value: number };
+type Sale = Line & {
+  product_name: string;
   market: string;
   profit: number;
   revenue: number;
   expense: number;
   cost: number;
-  fees: Record<string, number>;
-  fifo: Lot[];
+  margin: number | null;
 };
-type Data = {
-  products: { id: number; name: string }[];
+type Detail = Sale & {
+  fees: Record<string, number>;
+  fifo: (Line & { value: number })[];
+};
+type Group = {
+  name: string;
+  margin: number | null;
+  profit: number;
+  relative_profit_pct: number;
+};
+type Overview = {
   sales: Sale[];
-  lots: Lot[];
+  by_product: Group[];
+  by_market: Group[];
+  expenses: {
+    category: string;
+    amount: number;
+    start_pct: number;
+    end_pct: number;
+  }[];
+  sold_qty: number;
+  margin: number | null;
   totals: Record<string, number>;
 };
 const pages = ["Обзор", "Продажи", "Поступления", "Остатки"];
+type Sort = { key: string; direction: "ascending" | "descending" };
+const saleFields: Record<string, string> = {
+  Дата: "at",
+  Товар: "product_name",
+  Площадка: "market",
+  "Кол-во": "qty",
+  Выручка: "revenue",
+  FIFO: "cost",
+  Расходы: "expense",
+  Прибыль: "profit",
+  Маржа: "margin",
+};
+
+function useResource<T>(path: string | null, revision = 0) {
+  const [result, setResult] = useState<{
+    path: string;
+    revision: number;
+    data?: T;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!path) {
+      setResult(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(settings.apiBase + path, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw Error();
+        return response.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ path, revision, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setResult({ path, revision, error: "Ошибка загрузки данных" });
+      });
+    return () => controller.abort();
+  }, [path, revision]);
+  return result?.path === path && result.revision === revision
+    ? result
+    : undefined;
+}
+
 function App() {
   const [page, P] = useState(0),
     [start, S] = useState(settings.start),
     [end, E] = useState(settings.end),
     [market, M] = useState("all");
-  const [data, D] = useState<Data>(),
-    [group, G] = useState(0),
+  const [group, G] = useState(0),
     [panel, B] = useState(""),
-    [detail, H] = useState<Sale>(),
-    [error, X] = useState(""),
+    [saleId, H] = useState<number>(),
     [alert, A] = useState(""),
     [rev, R] = useState(0),
     [busy, W] = useState(false);
-  useEffect(() => {
-    let active = true;
-    X("");
-    D(undefined);
-    if (!start || !end || end < start) {
-      X("Проверьте даты периода");
-      return;
-    }
-    fetch(settings.apiBase + "/dashboard?" + new URLSearchParams({ start, end, market }))
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then((x) => active && D(x))
-      .catch(() => active && X("Ошибка загрузки данных"));
-    return () => {
-      active = false;
-    };
-  }, [start, end, market, rev]);
+  const [sorts, setSorts] = useState<Record<number, Sort>>({
+    0: { key: "Дата", direction: "ascending" },
+    2: { key: "Поступление", direction: "ascending" },
+    3: { key: "Поступление", direction: "ascending" },
+  });
+  const table = page < 2 ? 0 : page;
+  const sort = sorts[table];
+  const valid = end && (page === 3 || (start && start <= end));
+  const period = new URLSearchParams({ start, end });
+  const filters = new URLSearchParams({ start, end, market });
+  const overviewParams = new URLSearchParams({
+    start,
+    end,
+    market,
+    sort: saleFields[sort.key] || "at",
+    descending: String(sort.direction === "descending"),
+    limit: String(settings.overviewRows),
+  });
+  const overview = useResource<Overview>(
+    valid && page === 0 ? "/overview?" + overviewParams : null,
+    rev,
+  );
+  const saleList = useResource<Sale[]>(
+    valid && page === 1 ? "/sales?" + filters : null,
+    rev,
+  );
+  const receipts = useResource<Lot[]>(
+    valid && page === 2 ? "/receipts?" + period : null,
+    rev,
+  );
+  const stock = useResource<{ stock: Lot[]; value: number }>(
+    valid && page === 3 ? "/stock?end=" + end : null,
+    rev,
+  );
+  const current = [overview, saleList, receipts, stock][page];
+  const error = valid ? current?.error : "Проверьте даты периода";
+  const data = overview?.data;
+  const selection = useResource<Detail>(
+    panel === "detail" ? "/sales/" + saleId + "?" + period : null,
+    rev,
+  );
+  const detail = selection?.data;
+  const products = useResource<{ id: number; name: string }[]>(
+    panel === "sale" || panel === "receipt" ? "/products" : null,
+  );
+  const popup = panel === "detail" ? selection : products;
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") B("");
@@ -80,14 +160,9 @@ function App() {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
-  const sales = data?.sales || [],
-    lots = data?.lots || [],
-    t = data?.totals;
-  const product = (id: number) => data.products.find((p) => p.id === id).name;
-  type Sort = { key: string; direction: "ascending" | "descending" };
-  const [sorts, setSorts] = useState<Record<number, Sort>>({});
-  const table = page < 2 ? 0 : page;
-  const sort = sorts[table];
+  const sales = data?.sales ?? saleList?.data ?? [],
+    lots = receipts?.data ?? stock?.data?.stock ?? [],
+    groups = (group ? data?.by_market : data?.by_product) || [];
   function toggleSort(key: string) {
     setSorts((prev) => ({
       ...prev,
@@ -103,23 +178,22 @@ function App() {
   type Columns<T> = Record<string, (row: T) => number | string | null>;
   const saleColumns: Columns<Sale> = {
     Дата: (s) => s.at,
-    Товар: (s) => product(s.product_id),
+    Товар: (s) => s.product_name,
     Площадка: (s) => s.market,
     "Кол-во": (s) => s.qty,
     Выручка: (s) => s.revenue,
     FIFO: (s) => s.cost,
     Расходы: (s) => s.expense,
     Прибыль: (s) => s.profit,
-    Маржа: (s) => (s.revenue ? s.profit / s.revenue : null),
+    Маржа: (s) => s.margin,
   };
-  const quantity = (l: Lot) => (page === 2 ? l.qty : l.remaining);
   const lotColumns: Columns<Lot> = {
     Поступление: (l) => l.at,
     Партия: (l) => l.id,
-    Товар: (l) => product(l.product_id),
+    Товар: (l) => l.product_name,
     Цена: (l) => l.price,
-    [page === 2 ? "Принято" : "Остаток"]: quantity,
-    Стоимость: (l) => quantity(l) * l.price,
+    [page === 2 ? "Принято" : "Остаток"]: (l) => l.qty,
+    Стоимость: (l) => l.value,
   };
   function ordered<T>(rows: T[], columns: Columns<T>) {
     if (!sort) return rows;
@@ -134,28 +208,12 @@ function App() {
         direction *
         (typeof x === "number" && typeof y === "number"
           ? x - y
-          : String(x).localeCompare(String(y), settings.locale, { numeric: true }))
+          : String(x).localeCompare(String(y), settings.locale, {
+              numeric: true,
+            }))
       );
     });
   }
-  const groups = [
-    ...new Set(sales.map((s) => (group ? s.market : product(s.product_id)))),
-  ]
-    .map((name) => {
-      const rows = sales.filter(
-        (s) => (group ? s.market : product(s.product_id)) === name,
-      );
-      return {
-        name,
-        p: rows.reduce((a, b) => a + b.profit, 0),
-        r: rows.reduce((a, b) => a + b.revenue, 0),
-      };
-    })
-    .sort((a, b) => b.p - a.p);
-  const fees = keys.map((k) => sales.reduce((a, s) => a + (s.fees[k] || 0), 0));
-  const angle = (n: number) => (t?.expense ? (n / t.expense) * 360 : 0);
-  const f = angle(fees[0]),
-    g = angle(fees[0] + fees[1]);
   const selling = panel === "sale";
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -163,23 +221,25 @@ function App() {
     A("");
     const form = new FormData(e.currentTarget),
       d = String(form.get("day"));
-    const amount = (k: string) => Math.round(Number(form.get(k)) * settings.kopecksPerRuble);
     const body: any = {
       day: d,
       product: Number(form.get("product")),
       qty: Number(form.get("qty")),
-      price: amount("price"),
+      price: form.get("price"),
     };
     if (selling) {
       body.market = form.get("market");
-      keys.forEach((k) => (body[k] = amount(k)));
+      keys.forEach((k) => (body[k] = form.get(k) || "0"));
     }
     try {
-      const res = await fetch(settings.apiBase + "/" + (selling ? "sales" : "receipts"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const res = await fetch(
+        settings.apiBase + "/" + (selling ? "sales" : "receipts"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
       if (!res.ok) {
         const msg = (await res.json()).detail;
         A(typeof msg === "string" ? msg : "Проверьте значения полей");
@@ -218,13 +278,17 @@ function App() {
         <div className="line">
           <h1>{page ? pages[page] : "Финансовый обзор"}</h1>
           <div className="filters">
-            <input
-              aria-label="Начало"
-              type="date"
-              value={start}
-              onChange={(e) => S(e.target.value)}
-            />{" "}
-            —{" "}
+            {page !== 3 && (
+              <>
+                <input
+                  aria-label="Начало"
+                  type="date"
+                  value={start}
+                  onChange={(e) => S(e.target.value)}
+                />
+                —
+              </>
+            )}
             <input
               aria-label="Конец"
               type="date"
@@ -238,11 +302,13 @@ function App() {
                 onChange={(e) => M(e.target.value)}
               >
                 <option value="all">Все площадки</option>
-                {markets.map((name) => <option key={name}>{name}</option>)}
+                {markets.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
               </select>
             )}
             <button
-              disabled={!data}
+              disabled={!current?.data}
               className="primary"
               onClick={() => {
                 A("");
@@ -254,27 +320,28 @@ function App() {
           </div>
         </div>
         {error && <p className="neg">{error}</p>}
-        {data && (
+        {valid && !current && <p role="status">Загрузка…</p>}
+        {current?.data && (
           <>
-            {!page && (
+            {data && (
               <>
                 <div className="metrics">
                   {[
                     [
                       "Прибыль",
-                      rub(t.profit),
-                      "Маржа " + margin(t.profit, t.revenue),
+                      rub(data.totals.profit),
+                      "Маржа " + percent(data.margin),
                     ],
                     [
                       "Выручка",
-                      rub(t.revenue),
-                      "Продано, шт. · " + sales.reduce((a, s) => a + s.qty, 0),
+                      rub(data.totals.revenue),
+                      "Продано, шт. · " + data.sold_qty,
                     ],
-                    ["Себестоимость", rub(t.cost), "По методу FIFO"],
-                    ["Расходы", rub(t.expense), "По продажам"],
+                    ["Себестоимость", rub(data.totals.cost), "По методу FIFO"],
+                    ["Расходы", rub(data.totals.expense), "По продажам"],
                     [
                       "В остатках",
-                      rub(t.stock),
+                      rub(data.totals.stock),
                       "Весь склад на " + date(Date.parse(end)).slice(0, 5),
                     ],
                   ].map(([n, v, h]) => (
@@ -306,21 +373,17 @@ function App() {
                         <div className="row">
                           <span>
                             {x.name}
-                            <small>Маржа {margin(x.p, x.r)}</small>
+                            <small>Маржа {percent(x.margin)}</small>
                           </span>
-                          <b className={x.p < 0 ? "neg" : ""}>{rub(x.p)}</b>
+                          <b className={x.profit < 0 ? "neg" : ""}>
+                            {rub(x.profit)}
+                          </b>
                         </div>
                         <div className="bar">
                           <div
                             style={{
-                              width:
-                                (100 * Math.abs(x.p)) /
-                                  Math.max(
-                                    1,
-                                    ...groups.map((y) => Math.abs(y.p)),
-                                  ) +
-                                "%",
-                              background: x.p < 0 ? "#cb5349" : undefined,
+                              width: x.relative_profit_pct + "%",
+                              background: x.profit < 0 ? "#cb5349" : undefined,
                             }}
                           />
                         </div>
@@ -334,29 +397,33 @@ function App() {
                       <div
                         className="ring"
                         style={{
-                          background: t.expense
-                            ? "conic-gradient(#128775 0deg " +
-                              f +
-                              "deg,#84c9b0 " +
-                              f +
-                              "deg " +
-                              g +
-                              "deg,#efb555 " +
-                              g +
-                              "deg 360deg)"
+                          background: data.totals.expense
+                            ? "conic-gradient(" +
+                              data.expenses
+                                .map(
+                                  (item, i) =>
+                                    colors[i] +
+                                    " " +
+                                    item.start_pct +
+                                    "% " +
+                                    item.end_pct +
+                                    "%",
+                                )
+                                .join(",") +
+                              ")"
                             : "#eee",
                         }}
                       >
-                        <b>{rub(t.expense)}</b>
+                        <b>{rub(data.totals.expense)}</b>
                       </div>
                       <div className="legend">
-                        {keys.map((k, i) => (
+                        {data.expenses.map(({ category: k, amount }, i) => (
                           <div className="row" key={k}>
                             <span>
                               <i style={{ background: colors[i] }} />
-                              {feeNames[k]}
+                              {feeNames[k] ?? k}
                             </span>
-                            <b>{rub(fees[i])}</b>
+                            <b>{rub(amount)}</b>
                           </div>
                         ))}
                       </div>
@@ -382,7 +449,7 @@ function App() {
                     Все продажи →
                   </button>
                 ) : page === 3 ? (
-                  <b>{rub(t.stock)}</b>
+                  <b>{stock?.data && rub(stock.data.value)}</b>
                 ) : null}
               </div>
               <div className="scroll">
@@ -404,11 +471,10 @@ function App() {
                             >
                               {n}
                               <span aria-hidden="true">
-                                {sort?.key === n
-                                  ? sort.direction === "ascending"
-                                    ? "↑"
-                                    : "↓"
-                                  : "↕"}
+                                {sort.key === n &&
+                                sort.direction === "descending"
+                                  ? "↓"
+                                  : "↑"}
                               </span>
                             </button>
                           </th>
@@ -419,19 +485,18 @@ function App() {
                   </thead>
                   <tbody>
                     {page < 2
-                      ? ordered(sales, saleColumns)
-                          .slice(0, page ? undefined : settings.overviewRows)
-                          .map((s) => (
+                      ? (page === 0 ? sales : ordered(sales, saleColumns)).map(
+                          (s) => (
                             <tr
                               key={s.id}
                               className="click"
                               onClick={() => {
-                                H(s);
+                                H(s.id);
                                 B("detail");
                               }}
                             >
                               <td>{date(s.at)}</td>
-                              <td>{product(s.product_id)}</td>
+                              <td>{s.product_name}</td>
                               <td>
                                 <span className={"badge " + s.market}>
                                   {s.market}
@@ -446,37 +511,28 @@ function App() {
                                   {rub(s.profit)}
                                 </b>
                               </td>
-                              <td>{margin(s.profit, s.revenue)}</td>
+                              <td>{percent(s.margin)}</td>
                               <td>
                                 <button className="link">Расчёт ›</button>
                               </td>
                             </tr>
-                          ))
-                      : ordered(lots, lotColumns)
-                          .filter((l) =>
-                            page === 2 ? day(l.at) >= start : l.remaining > 0,
-                          )
-                          .map((l) => (
-                            <tr key={l.id}>
-                              <td>{date(l.at)}</td>
-                              <td>№{l.id}</td>
-                              <td>{product(l.product_id)}</td>
-                              <td>{rub(l.price)}</td>
-                              <td>{page === 2 ? l.qty : l.remaining}</td>
-                              <td>
-                                {rub(
-                                  (page === 2 ? l.qty : l.remaining) * l.price,
-                                )}
-                              </td>
-                            </tr>
-                          ))}
+                          ),
+                        )
+                      : ordered(lots, lotColumns).map((l) => (
+                          <tr key={l.id}>
+                            <td>{date(l.at)}</td>
+                            <td>№{l.id}</td>
+                            <td>{l.product_name}</td>
+                            <td>{rub(l.price)}</td>
+                            <td>{l.qty}</td>
+                            <td>{rub(l.value)}</td>
+                          </tr>
+                        ))}
                   </tbody>
                 </table>
-                {!(page < 2
-                  ? sales.length
-                  : lots.some((l) =>
-                      page === 2 ? day(l.at) >= start : l.remaining > 0,
-                    )) && <p>Нет данных за выбранный период</p>}
+                {!(page < 2 ? sales.length : lots.length) && (
+                  <p>Нет данных за выбранный период</p>
+                )}
               </div>
             </section>
             {panel && (
@@ -485,17 +541,21 @@ function App() {
                   <div className="row">
                     <h2>
                       {panel === "detail"
-                        ? "Продажа №" + detail.id
+                        ? "Продажа №" + saleId
                         : "Новая операция"}
                     </h2>
                     <button aria-label="Закрыть" onClick={() => B("")}>
                       ✕
                     </button>
                   </div>
-                  {panel === "detail" ? (
+                  {!popup ? (
+                    <p role="status">Загрузка…</p>
+                  ) : popup.error ? (
+                    <p className="neg">{popup.error}</p>
+                  ) : detail ? (
                     <>
                       <p>
-                        {product(detail.product_id)} · {detail.market} ·{" "}
+                        {detail.product_name} · {detail.market} ·{" "}
                         {date(detail.at)}
                       </p>
                       <div className="row">
@@ -506,13 +566,13 @@ function App() {
                       {detail.fifo.map((l) => (
                         <div key={l.id} className="row">
                           №{l.id} · {date(l.at)} · {l.qty} × {rub(l.price)}
-                          <b>{rub(l.qty * l.price)}</b>
+                          <b>{rub(l.value)}</b>
                         </div>
                       ))}
                       <h3>Расходы</h3>
                       {keys.map((k) => (
                         <div key={k} className="row">
-                          {feeNames[k]}
+                          {feeNames[k] ?? k}
                           <b>{rub(detail.fees[k] || 0)}</b>
                         </div>
                       ))}
@@ -550,7 +610,7 @@ function App() {
                         <label>
                           Товар
                           <select name="product">
-                            {data.products.map((p) => (
+                            {products?.data?.map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name}
                               </option>
@@ -562,9 +622,13 @@ function App() {
                             Площадка
                             <select
                               name="market"
-                              defaultValue={markets.includes(market) ? market : markets[0]}
+                              defaultValue={
+                                markets.includes(market) ? market : markets[0]
+                              }
                             >
-                              {markets.map((name) => <option key={name}>{name}</option>)}
+                              {markets.map((name) => (
+                                <option key={name}>{name}</option>
+                              ))}
                             </select>
                           </label>
                         )}
@@ -581,24 +645,16 @@ function App() {
                           </label>
                           <label>
                             Цена за штуку, ₽
-                            <input
-                              required
-                              name="price"
-                              type="number"
-                              min="0"
-                              step=".01"
-                            />
+                            <input required name="price" {...moneyInput} />
                           </label>
                         </div>
                         {selling &&
                           keys.map((k) => (
                             <label key={k}>
-                              {feeNames[k]}, ₽
+                              {feeNames[k] ?? k}, ₽
                               <input
                                 name={k}
-                                type="number"
-                                min="0"
-                                step=".01"
+                                {...moneyInput}
                                 defaultValue="0"
                               />
                             </label>
@@ -619,4 +675,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+const root = document.getElementById("root");
+if (!root) throw new Error("Не найден корневой элемент приложения");
+createRoot(root).render(<App />);

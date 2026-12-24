@@ -51,7 +51,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
               }
             }
           },
@@ -68,26 +70,98 @@
         }
       }
     },
-    "/api/receipts": {
-      "post": {
-        "summary": "Receipt",
-        "operationId": "receipt_api_receipts_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Receipt"
-              }
+    "/api/overview": {
+      "get": {
+        "summary": "Overview",
+        "operationId": "overview_api_overview_get",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
             }
           },
-          "required": true
-        },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "Ozon",
+                "WB"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Market"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "at",
+                "product_name",
+                "market",
+                "qty",
+                "revenue",
+                "cost",
+                "expense",
+                "profit",
+                "margin"
+              ],
+              "type": "string",
+              "default": "at",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "descending",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Descending"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 5,
+              "title": "Limit"
+            }
+          }
+        ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
               }
             }
           },
@@ -105,18 +179,85 @@
       }
     },
     "/api/sales": {
+      "get": {
+        "summary": "Sales Page",
+        "operationId": "sales_page_api_sales_get",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "Ozon",
+                "WB"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Market"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SaleSummary"
+                  },
+                  "title": "Response Sales Page Api Sales Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Sale",
         "operationId": "sale_api_sales_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Sale"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -139,10 +280,433 @@
           }
         }
       }
+    },
+    "/api/sales/{sale_id}": {
+      "get": {
+        "summary": "Sale Detail",
+        "operationId": "sale_detail_api_sales__sale_id__get",
+        "parameters": [
+          {
+            "name": "sale_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sale Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/receipts": {
+      "get": {
+        "summary": "Receipts Page",
+        "operationId": "receipts_page_api_receipts_get",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InventoryRow"
+                  },
+                  "title": "Response Receipts Page Api Receipts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Receipt",
+        "operationId": "receipt_api_receipts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stock": {
+      "get": {
+        "summary": "Stock Page",
+        "operationId": "stock_page_api_stock_get",
+        "parameters": [
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stock"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products": {
+      "get": {
+        "summary": "Product Options",
+        "operationId": "product_options_api_products_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  },
+                  "type": "array",
+                  "title": "Response Product Options Api Products Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Allocation": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "sale_id": {
+            "type": "integer",
+            "title": "Sale Id"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "price",
+          "qty",
+          "sale_id",
+          "value"
+        ],
+        "title": "Allocation"
+      },
+      "Dashboard": {
+        "properties": {
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            },
+            "type": "array",
+            "title": "Products"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/Lot"
+            },
+            "type": "array",
+            "title": "Lots"
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/SaleRow"
+            },
+            "type": "array",
+            "title": "Sales"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "sold_qty": {
+            "type": "integer",
+            "title": "Sold Qty"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "type": "array",
+            "title": "Receipts"
+          },
+          "stock": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "type": "array",
+            "title": "Stock"
+          },
+          "by_product": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "By Product"
+          },
+          "by_market": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "By Market"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/Expense"
+            },
+            "type": "array",
+            "title": "Expenses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "products",
+          "lots",
+          "sales",
+          "totals",
+          "sold_qty",
+          "margin",
+          "receipts",
+          "stock",
+          "by_product",
+          "by_market",
+          "expenses"
+        ],
+        "title": "Dashboard"
+      },
+      "Expense": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "start_pct": {
+            "type": "number",
+            "title": "Start Pct"
+          },
+          "end_pct": {
+            "type": "number",
+            "title": "End Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "amount",
+          "start_pct",
+          "end_pct"
+        ],
+        "title": "Expense"
+      },
+      "Group": {
+        "properties": {
+          "revenue": {
+            "type": "integer",
+            "title": "Revenue"
+          },
+          "cost": {
+            "type": "integer",
+            "title": "Cost"
+          },
+          "expense": {
+            "type": "integer",
+            "title": "Expense"
+          },
+          "profit": {
+            "type": "integer",
+            "title": "Profit"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "relative_profit_pct": {
+            "type": "number",
+            "title": "Relative Profit Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revenue",
+          "cost",
+          "expense",
+          "profit",
+          "name",
+          "qty",
+          "margin",
+          "relative_profit_pct"
+        ],
+        "title": "Group"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -155,6 +719,166 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InventoryRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "price",
+          "qty",
+          "product_id",
+          "product_name",
+          "value"
+        ],
+        "title": "InventoryRow"
+      },
+      "Lot": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "price",
+          "qty",
+          "product_id",
+          "remaining"
+        ],
+        "title": "Lot"
+      },
+      "Overview": {
+        "properties": {
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/SaleSummary"
+            },
+            "type": "array",
+            "title": "Sales"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "sold_qty": {
+            "type": "integer",
+            "title": "Sold Qty"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "by_product": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "By Product"
+          },
+          "by_market": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "By Market"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/Expense"
+            },
+            "type": "array",
+            "title": "Expenses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales",
+          "totals",
+          "sold_qty",
+          "margin",
+          "by_product",
+          "by_market",
+          "expenses"
+        ],
+        "title": "Overview"
+      },
+      "Product": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Product"
       },
       "Receipt": {
         "properties": {
@@ -175,10 +899,12 @@
             "title": "Qty"
           },
           "price": {
-            "type": "integer",
-            "maximum": 1000000000.0,
-            "minimum": 0.0,
-            "title": "Price"
+            "type": "string",
+            "pattern": "^[0-9]{1,20}([.,][0-9]{1,2})?$",
+            "title": "Price",
+            "examples": [
+              "1234.56"
+            ]
           }
         },
         "type": "object",
@@ -209,10 +935,12 @@
             "title": "Qty"
           },
           "price": {
-            "type": "integer",
-            "maximum": 1000000000.0,
-            "minimum": 0.0,
-            "title": "Price"
+            "type": "string",
+            "pattern": "^[0-9]{1,20}([.,][0-9]{1,2})?$",
+            "title": "Price",
+            "examples": [
+              "1234.56"
+            ]
           },
           "market": {
             "type": "string",
@@ -223,25 +951,28 @@
             "title": "Market"
           },
           "commission": {
-            "type": "integer",
-            "maximum": 100000000000.0,
-            "minimum": 0.0,
+            "type": "string",
+            "pattern": "^[0-9]{1,20}([.,][0-9]{1,2})?$",
             "title": "Commission",
-            "default": 0
+            "examples": [
+              "1234.56"
+            ]
           },
           "logistics": {
-            "type": "integer",
-            "maximum": 100000000000.0,
-            "minimum": 0.0,
+            "type": "string",
+            "pattern": "^[0-9]{1,20}([.,][0-9]{1,2})?$",
             "title": "Logistics",
-            "default": 0
+            "examples": [
+              "1234.56"
+            ]
           },
           "advertising": {
-            "type": "integer",
-            "maximum": 100000000000.0,
-            "minimum": 0.0,
+            "type": "string",
+            "pattern": "^[0-9]{1,20}([.,][0-9]{1,2})?$",
             "title": "Advertising",
-            "default": 0
+            "examples": [
+              "1234.56"
+            ]
           }
         },
         "type": "object",
@@ -253,6 +984,236 @@
           "market"
         ],
         "title": "Sale"
+      },
+      "SaleRow": {
+        "properties": {
+          "revenue": {
+            "type": "integer",
+            "title": "Revenue"
+          },
+          "cost": {
+            "type": "integer",
+            "title": "Cost"
+          },
+          "expense": {
+            "type": "integer",
+            "title": "Expense"
+          },
+          "profit": {
+            "type": "integer",
+            "title": "Profit"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "sale_id": {
+            "type": "integer",
+            "title": "Sale Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "market": {
+            "type": "string",
+            "title": "Market"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "fifo": {
+            "items": {
+              "$ref": "#/components/schemas/Allocation"
+            },
+            "type": "array",
+            "title": "Fifo"
+          },
+          "fees": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Fees"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revenue",
+          "cost",
+          "expense",
+          "profit",
+          "id",
+          "at",
+          "price",
+          "qty",
+          "product_id",
+          "sale_id",
+          "product_name",
+          "market",
+          "margin",
+          "fifo",
+          "fees"
+        ],
+        "title": "SaleRow"
+      },
+      "SaleSummary": {
+        "properties": {
+          "revenue": {
+            "type": "integer",
+            "title": "Revenue"
+          },
+          "cost": {
+            "type": "integer",
+            "title": "Cost"
+          },
+          "expense": {
+            "type": "integer",
+            "title": "Expense"
+          },
+          "profit": {
+            "type": "integer",
+            "title": "Profit"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "sale_id": {
+            "type": "integer",
+            "title": "Sale Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "market": {
+            "type": "string",
+            "title": "Market"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revenue",
+          "cost",
+          "expense",
+          "profit",
+          "id",
+          "at",
+          "price",
+          "qty",
+          "product_id",
+          "sale_id",
+          "product_name",
+          "market",
+          "margin"
+        ],
+        "title": "SaleSummary"
+      },
+      "Stock": {
+        "properties": {
+          "stock": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "type": "array",
+            "title": "Stock"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock",
+          "value"
+        ],
+        "title": "Stock"
+      },
+      "Totals": {
+        "properties": {
+          "revenue": {
+            "type": "integer",
+            "title": "Revenue"
+          },
+          "cost": {
+            "type": "integer",
+            "title": "Cost"
+          },
+          "expense": {
+            "type": "integer",
+            "title": "Expense"
+          },
+          "profit": {
+            "type": "integer",
+            "title": "Profit"
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revenue",
+          "cost",
+          "expense",
+          "profit",
+          "stock"
+        ],
+        "title": "Totals"
       },
       "ValidationError": {
         "properties": {
