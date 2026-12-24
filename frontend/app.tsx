@@ -64,9 +64,10 @@ const saleFields: Record<string, string> = {
   Маржа: "margin",
 };
 
-function useResource<T>(path: string | null, revision = 0) {
+function useResource<T>(path: string | null, revision = 0, dataKey = path) {
   const [result, setResult] = useState<{
     path: string;
+    dataKey: string | null;
     revision: number;
     data?: T;
     error?: string;
@@ -83,17 +84,30 @@ function useResource<T>(path: string | null, revision = 0) {
         return response.json();
       })
       .then((data) => {
-        if (!controller.signal.aborted) setResult({ path, revision, data });
+        if (!controller.signal.aborted)
+          setResult({ path, dataKey, revision, data });
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setResult({ path, revision, error: "Ошибка загрузки данных" });
+          setResult({
+            path,
+            dataKey,
+            revision,
+            error: "Ошибка загрузки данных",
+          });
       });
     return () => controller.abort();
-  }, [path, revision]);
-  return result?.path === path && result.revision === revision
-    ? result
-    : undefined;
+  }, [path, revision, dataKey]);
+  // При смене порядка строк оставляем текущий отчёт до получения ответа.
+  if (
+    !path ||
+    !result ||
+    result.dataKey !== dataKey ||
+    result.revision !== revision
+  )
+    return undefined;
+  if (result.path !== path && !result.data) return undefined;
+  return { ...result, pending: result.path !== path };
 }
 
 function App() {
@@ -128,6 +142,7 @@ function App() {
   const overview = useResource<Overview>(
     valid && page === 0 ? "/overview?" + overviewParams : null,
     rev,
+    filters.toString(),
   );
   const saleList = useResource<Sale[]>(
     valid && page === 1 ? "/sales?" + filters : null,
@@ -169,9 +184,9 @@ function App() {
       [table]: {
         key,
         direction:
-          prev[table]?.key === key && prev[table].direction === "ascending"
-            ? "descending"
-            : "ascending",
+          prev[table].key === key && prev[table].direction === "descending"
+            ? "ascending"
+            : "descending",
       },
     }));
   }
@@ -483,7 +498,7 @@ function App() {
                       {page < 2 && <th aria-label="Действия" />}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody aria-busy={overview?.pending}>
                     {page < 2
                       ? (page === 0 ? sales : ordered(sales, saleColumns)).map(
                           (s) => (
