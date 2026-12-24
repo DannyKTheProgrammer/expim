@@ -1,0 +1,39 @@
+# Локальные базы SQLite и журналы
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db.bak
+
+# Окружение Python, кэши и отчёты тестов
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Зависимости клиента. static/app.js входит в поставку
+node_modules/
+*.tsbuildinfo
+
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Логи, редакторы и системные файлы
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

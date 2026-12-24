@@ -1,0 +1,16 @@
+# Пути отсчитываются от корня проекта.
+[database]
+path = "expim.db"
+timeout_seconds = 5
+
+[app]
+title = "EXPIM Analytics"
+static_dir = "frontend/static"
+schema = "src/schema.sql"
+seed_demo = true
+
+[limits]
+max_quantity = 100_000
+# Денежные лимиты в копейках
+max_unit_price = 1_000_000_000
+max_expense = 100_000_000_000
